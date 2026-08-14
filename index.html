@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Elevator Simulation</title>
+  <style>
+    :root {
+      --bg: #141612;
+      --panel: #1c1e19;
+      --ink: #efe7d4;
+      --muted: #9a927e;
+      --line: #2d2f28;
+      --shaft: #0d0e0c;
+      --landing: #23251f;
+      --car: #c9a15a;
+      --car-ink: #1a1408;
+      --wait: #7eb8a0;
+      --ride: #e0b25a;
+      --done: #8f9a72;
+      --danger: #c46a4a;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: "IBM Plex Sans", "Source Sans 3", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #24271f 0%, transparent 50%),
+        var(--bg);
+      color: var(--ink);
+    }
+
+    .app {
+      min-height: 100%;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+    }
+
+    aside {
+      border-right: 1px solid var(--line);
+      background: rgba(20, 22, 18, 0.86);
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+
+    .lede {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+    }
+
+    .stat b {
+      display: block;
+      font-size: 22px;
+      letter-spacing: -0.04em;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    button, .toggle {
+      appearance: none;
+      border: 1px solid #3a3c34;
+      background: #26281f;
+      color: var(--ink);
+      padding: 10px 12px;
+      font: inherit;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    button.primary {
+      background: var(--car);
+      color: var(--car-ink);
+      border-color: #a8843d;
+      font-weight: 600;
+    }
+
+    button:hover, .toggle:hover { filter: brightness(1.08); }
+
+    .toggle {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toggle[data-on="true"] { border-color: var(--wait); }
+
+    .rules {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+      margin-top: auto;
+    }
+
+    .rules strong { color: var(--ink); font-weight: 600; }
+
+    main {
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .building-wrap {
+      flex: 1;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+    }
+
+    .building {
+      --floors: 10;
+      --floor-h: 68px;
+      width: min(920px, 100%);
+      display: grid;
+      grid-template-columns: 56px 1fr 84px 84px 84px;
+      grid-template-rows: repeat(var(--floors), var(--floor-h));
+      background: #1a1c17;
+      border: 1px solid #34362e;
+      box-shadow: 0 24px 80px rgba(0,0,0,.35);
+      position: relative;
+    }
+
+    .labels, .landings {
+      display: contents;
+    }
+
+    .floor-label, .landing {
+      border-bottom: 1px solid #2a2c26;
+    }
+
+    .shaft {
+      grid-row: 1 / -1;
+      position: relative;
+      border-left: 1px solid #2f312a;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          #10110f 0 2px,
+          #0c0d0b 2px var(--floor-h)
+        );
+    }
+
+    .floor-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      background: #161813;
+    }
+
+    .landing {
+      position: relative;
+      background:
+        linear-gradient(90deg, #1f211b, #23251f 40%, #1c1e19);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      overflow: visible;
+    }
+
+    .hall-light {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3a3c34;
+      box-shadow: inset 0 0 0 1px #111;
+    }
+
+    .hall-light.on { background: #d7b056; box-shadow: 0 0 10px #d7b056; }
+
+    .people {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+    }
+
+    .person {
+      width: 18px;
+      height: 34px;
+      position: relative;
+      cursor: default;
+    }
+
+    .person .head {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--p);
+      margin: 0 auto 2px;
+    }
+
+    .person .body {
+      width: 12px;
+      height: 20px;
+      margin: 0 auto;
+      background: var(--p);
+      clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+    }
+
+    .person.riding { display: none; }
+    .person.riding-car { display: block; height: 16px; width: 12px; }
+    .person.riding-car .tooltip { bottom: calc(100% + 2px); }
+
+    .tooltip {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 8px);
+      transform: translateX(-50%);
+      background: #efe7d4;
+      color: #1a1408;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 6px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms ease;
+      z-index: 5;
+    }
+
+    .person:hover .tooltip { opacity: 1; }
+
+
+    .car {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      height: calc(var(--floor-h) - 10px);
+      background: linear-gradient(180deg, #e2c27a, #b8893d);
+      color: var(--car-ink);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 6px 7px;
+      box-shadow: 0 8px 18px rgba(0,0,0,.35);
+      z-index: 2;
+    }
+
+    .car .row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .car .cabin {
+      height: 16px;
+      background: rgba(26, 20, 8, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .car .mini-person {
+      width: 8px;
+      height: 14px;
+      background: #2a2112;
+      clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+    }
+
+    .doors {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      pointer-events: none;
+    }
+
+    .doors span {
+      flex: 1;
+      background: rgba(20, 16, 8, 0.55);
+      transition: transform 220ms ease;
+    }
+
+    .car.open .doors span:first-child { transform: translateX(-100%); }
+    .car.open .doors span:last-child { transform: translateX(100%); }
+
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div>
+        <h1>Elevator Simulation</h1>
+        <p class="lede">Three cars. Capacity one. Anyone left on a landing waits for the next car.</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="stat-waiting">0</b><span>Waiting</span></div>
+        <div class="stat"><b id="stat-riding">0</b><span>Riding</span></div>
+        <div class="stat"><b id="stat-delivered">0</b><span>Delivered</span></div>
+        <div class="stat"><b id="stat-left">0</b><span>Left behind</span></div>
+      </div>
+      <div class="controls">
+        <button class="primary" id="spawn">Spawn person</button>
+        <button id="burst">Spawn five</button>
+        <button class="toggle" id="auto" data-on="false">Auto spawn <span>off</span></button>
+        <button id="reset">Reset</button>
+      </div>
+      <div class="rules">
+        <strong>Rules</strong><br />
+        10 floors. 3 elevators. Each car holds one person.
+        Hover a person to see their target floor.
+        If a car is full, remaining people stay and catch the next one.
+      </div>
+    </aside>
+    <main>
+      <div class="building-wrap">
+        <div class="building" id="building"></div>
+      </div>
+    </main>
+  </div>
+  <script>
+    const FLOORS = 10;
+    const ELEVATOR_COUNT = 3;
+    const CAPACITY = 1;
+    const FLOOR_H = 68;
+    const SPEED = 1.65; // floors / second
+    const DOOR_MS = 420;
+
+    const palette = ["#7eb8a0", "#e0b25a", "#d27a5a", "#8aa4d4", "#c48cbc", "#b7c36a"];
+
+    const state = {
+      people: [],
+      elevators: [],
+      nextId: 1,
+      delivered: 0,
+      leftBehind: 0,
+      auto: false,
+      autoAcc: 0,
+      last: performance.now(),
+    };
+
+    const building = document.getElementById("building");
+
+    function floorToY(floor) {
+      return (FLOORS - floor) * FLOOR_H + 5;
+    }
+
+    function makeBuilding() {
+      building.innerHTML = "";
+      for (let floor = FLOORS; floor >= 1; floor--) {
+        const label = document.createElement("div");
+        label.className = "floor-label";
+        label.style.gridColumn = "1";
+        label.style.gridRow = String(FLOORS - floor + 1);
+        label.textContent = floor === 1 ? "G" : String(floor);
+        building.appendChild(label);
+
+        const landing = document.createElement("div");
+        landing.className = "landing";
+        landing.style.gridColumn = "2";
+        landing.style.gridRow = String(FLOORS - floor + 1);
+        landing.dataset.floor = String(floor);
+        landing.innerHTML = `<div class="hall-light" data-floor="${floor}"></div><div class="people" data-floor="${floor}"></div>`;
+        building.appendChild(landing);
+      }
+      for (let i = 0; i < ELEVATOR_COUNT; i++) {
+        const shaft = document.createElement("div");
+        shaft.className = "shaft";
+        shaft.dataset.shaft = String(i);
+        shaft.style.gridColumn = String(3 + i);
+        const car = document.createElement("div");
+        car.className = "car";
+        car.id = `car-${i}`;
+        car.innerHTML = `
+          <div class="row"><span>CAR ${i + 1}</span><span class="car-floor">1</span></div>
+          <div class="cabin"></div>
+          <div class="doors"><span></span><span></span></div>
+        `;
+        shaft.appendChild(car);
+        building.appendChild(shaft);
+      }
+    }
+
+    function createElevators() {
+      state.elevators = Array.from({ length: ELEVATOR_COUNT }, (_, i) => ({
+        id: i,
+        y: 1,
+        target: 1,
+        phase: "idle", // idle | moving | doors
+        doorUntil: 0,
+        passengerId: null,
+        reservedId: null,
+        el: document.getElementById(`car-${i}`),
+      }));
+      for (const e of state.elevators) placeCar(e);
+    }
+
+    function placeCar(e) {
+      e.el.style.top = `${floorToY(e.y)}px`;
+      e.el.querySelector(".car-floor").textContent = String(Math.round(e.y));
+      const cabin = e.el.querySelector(".cabin");
+      const p = state.people.find((x) => x.id === e.passengerId);
+      cabin.innerHTML = p
+        ? `<div class="person riding-car" style="--p:#2a2112;height:16px;width:12px">
+             <div class="tooltip">To ${p.to === 1 ? "G" : p.to}</div>
+             <div class="mini-person"></div>
+           </div>`
+        : "";
+      e.el.classList.toggle("open", e.phase === "doors");
+    }
+
+    function randomFloor(except) {
+      let n;
+      do n = 1 + Math.floor(Math.random() * FLOORS);
+      while (n === except);
+      return n;
+    }
+
+    function spawn(count = 1) {
+      for (let i = 0; i < count; i++) {
+        const from = 1 + Math.floor(Math.random() * FLOORS);
+        const to = randomFloor(from);
+        state.people.push({
+          id: state.nextId++,
+          from,
+          to,
+          status: "waiting",
+          color: palette[(from + to) % palette.length],
+          reservedBy: null,
+        });
+      }
+      renderPeople();
+      assignWork();
+    }
+
+    function waitingAt(floor) {
+      return state.people.filter((p) => p.status === "waiting" && p.from === floor);
+    }
+
+    function unreservedWaiting() {
+      return state.people.filter((p) => p.status === "waiting" && p.reservedBy == null);
+    }
+
+    function assignWork() {
+      const free = state.elevators.filter((e) => e.phase === "idle" && !e.passengerId && !e.reservedId);
+      const queue = unreservedWaiting().slice();
+      queue.sort((a, b) => a.id - b.id);
+      for (const person of queue) {
+        if (!free.length) break;
+        free.sort((a, b) => Math.abs(a.y - person.from) - Math.abs(b.y - person.from));
+        const car = free.shift();
+        person.reservedBy = car.id;
+        car.reservedId = person.id;
+        goTo(car, person.from);
+      }
+    }
+
+    function goTo(car, floor) {
+      car.target = floor;
+      if (Math.abs(car.y - floor) < 0.001) {
+        openDoors(car);
+      } else {
+        car.phase = "moving";
+      }
+    }
+
+    function openDoors(car) {
+      car.phase = "doors";
+      car.doorUntil = performance.now() + DOOR_MS;
+      const floor = Math.round(car.y);
+      if (car.passengerId != null) {
+        const rider = state.people.find((p) => p.id === car.passengerId);
+        if (rider && rider.to === floor) {
+          rider.status = "done";
+          car.passengerId = null;
+          state.delivered += 1;
+        }
+      }
+      if (car.passengerId == null) {
+        const reserved = state.people.find((p) => p.id === car.reservedId);
+        const candidates = waitingAt(floor);
+        let board = null;
+        if (reserved && reserved.status === "waiting" && reserved.from === floor) {
+          board = reserved;
+        } else if (candidates.length) {
+          board = candidates[0];
+        }
+        if (board) {
+          const leftover = candidates.filter((p) => p.id !== board.id);
+          if (leftover.length) state.leftBehind += leftover.length;
+          board.status = "riding";
+          board.reservedBy = car.id;
+          car.passengerId = board.id;
+          car.reservedId = null;
+        } else {
+          car.reservedId = null;
+        }
+      }
+      renderPeople();
+      placeCar(car);
+    }
+
+    function afterDoors(car) {
+      if (car.passengerId != null) {
+        const rider = state.people.find((p) => p.id === car.passengerId);
+        goTo(car, rider.to);
+        return;
+      }
+      car.phase = "idle";
+      assignWork();
+      if (car.phase === "idle") placeCar(car);
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - state.last) / 1000);
+      state.last = now;
+      if (state.auto) {
+        state.autoAcc += dt;
+        if (state.autoAcc > 1.15) {
+          state.autoAcc = 0;
+          spawn(1);
+        }
+      }
+      for (const car of state.elevators) {
+        if (car.phase === "moving") {
+          const dir = Math.sign(car.target - car.y);
+          car.y += dir * SPEED * dt;
+          if (dir === 0 || (dir > 0 && car.y >= car.target) || (dir < 0 && car.y <= car.target)) {
+            car.y = car.target;
+            openDoors(car);
+          } else {
+            placeCar(car);
+          }
+        } else if (car.phase === "doors" && now >= car.doorUntil) {
+          afterDoors(car);
+        }
+      }
+      updateStats();
+      requestAnimationFrame(tick);
+    }
+
+    function renderPeople() {
+      document.querySelectorAll(".people").forEach((el) => { el.innerHTML = ""; });
+      for (const p of state.people) {
+        if (p.status !== "waiting") continue;
+        const row = document.querySelector(`.people[data-floor="${p.from}"]`);
+        if (!row) continue;
+        const node = document.createElement("div");
+        node.className = "person";
+        node.style.setProperty("--p", p.color);
+        node.innerHTML = `<div class="tooltip">To ${p.to === 1 ? "G" : p.to}</div><div class="head"></div><div class="body"></div>`;
+        row.appendChild(node);
+      }
+      document.querySelectorAll(".hall-light").forEach((el) => {
+        const floor = Number(el.dataset.floor);
+        el.classList.toggle("on", waitingAt(floor).length > 0);
+      });
+    }
+
+    function updateStats() {
+      document.getElementById("stat-waiting").textContent = String(state.people.filter((p) => p.status === "waiting").length);
+      document.getElementById("stat-riding").textContent = String(state.people.filter((p) => p.status === "riding").length);
+      document.getElementById("stat-delivered").textContent = String(state.delivered);
+      document.getElementById("stat-left").textContent = String(state.leftBehind);
+    }
+
+    function reset() {
+      state.people = [];
+      state.delivered = 0;
+      state.leftBehind = 0;
+      state.nextId = 1;
+      createElevators();
+      renderPeople();
+      updateStats();
+    }
+
+    makeBuilding();
+    createElevators();
+    document.getElementById("spawn").onclick = () => spawn(1);
+    document.getElementById("burst").onclick = () => spawn(5);
+    document.getElementById("reset").onclick = reset;
+    document.getElementById("auto").onclick = (ev) => {
+      state.auto = !state.auto;
+      ev.currentTarget.dataset.on = String(state.auto);
+      ev.currentTarget.querySelector("span").textContent = state.auto ? "on" : "off";
+    };
+    requestAnimationFrame(tick);
+    spawn(4);
+  </script>
+</body>
+</html>
